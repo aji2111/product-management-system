@@ -10,6 +10,10 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import com.java.test.common.exception.BadRequestException;
+import java.util.List;
+import java.math.BigDecimal;
+
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -45,17 +49,31 @@ public class ProductController {
 
     @GetMapping
     @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
-    @Operation(summary = "Get paginated list of products")
+    @Operation(summary = "Search and filter products with pagination and sorting")
     public ResponseEntity<ApiResponse<PageResponse<ProductResponse>>> getAll(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) BigDecimal minPrice,
+            @RequestParam(required = false) BigDecimal maxPrice,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "createdAt") String sortBy,
             @RequestParam(defaultValue = "desc") String sortDir) {
+
+        if (page < 0 || size < 1 || size > 100) {
+            throw new BadRequestException("Invalid pagination parameters (page >= 0, 1 <= size <= 100)");
+        }
+
+        List<String> allowedSortFields = List.of("id", "name", "price", "createdAt", "updatedAt");
+        if (!allowedSortFields.contains(sortBy)) {
+            throw new BadRequestException("Invalid sortBy field. Allowed: " + allowedSortFields);
+        }
+
         Sort sort = sortDir.equalsIgnoreCase("asc")
                 ? Sort.by(sortBy).ascending()
                 : Sort.by(sortBy).descending();
         Pageable pageable = PageRequest.of(page, size, sort);
-        return ResponseEntity.ok(ApiResponse.ok(productService.getAll(pageable)));
+
+        return ResponseEntity.ok(ApiResponse.ok(productService.getAll(keyword, minPrice, maxPrice, pageable)));
     }
 
     @PutMapping("/{id}")
